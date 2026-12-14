@@ -172,4 +172,4 @@ If scikit-learn shows a version warning when loading the models, run `python src
 2. Add cross-validation, a baseline comparison and feature importance.
 3. Calibrate with real sales data and real unit costs, and re-scrape prices regularly to build a real price history.
 4. Extend to more product categories.
-5. Add a simple web interface for product lookup.
+5. Add a simple web interface for product lookup  .
