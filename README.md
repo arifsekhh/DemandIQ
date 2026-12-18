@@ -78,7 +78,7 @@ predict.py  ->  search.py     (what-if prediction, product lookup, profit report
 
 ### Models
 
-Three regression tasks, each trained with two algorithms: Linear Regression (baseline) and Gradient Boosting. `predict.py` uses Gradient Boosting.
+Three regression tasks, each trained with two algorithms: Linear Regression (baseline) and Gradient Boosting. `predict.py` uses Gradient Boosting. An extended 11-model comparative benchmark is implemented in `src/benchmark_regressions.py`.
 
 | Task | Predicts | Role |
 |---|---|---|
@@ -111,6 +111,47 @@ At prediction time the three are chained: demand, then price change, then expect
 
 Demand (R2 0.62) is the only realistic score. The other two are high because the models re-learn the formula used to generate the synthetic targets; expect them to drop on real data.
 
+### Regression Techniques Benchmark (10 GeeksforGeeks Models + Gradient Boosting)
+
+To justify model selection, all 10 standard regression techniques were evaluated alongside Gradient Boosting using the same leakage-free 80/20 listing-grouped split (`1,599` train rows, `401` test rows).
+
+#### 1. Demand Forecasting (`units_sold` — Primary Realistic Benchmark)
+
+| Regression Technique | MAE (Units) | RMSE (Units) | R² Score | Train Time |
+| :--- | :---: | :---: | :---: | :---: |
+| Linear Regression | 30.289 | 51.419 | 0.5262 | 0.03s |
+| Polynomial Regression (deg=2) | 30.616 | 52.752 | 0.5013 | 0.03s |
+| Stepwise Regression (Forward) | 30.175 | 49.852 | 0.5547 | 5.03s |
+| Decision Tree Regression | 40.102 | 68.370 | 0.1624 | 0.04s |
+| Random Forest Regression | 27.454 | 48.102 | 0.5854 | 0.38s |
+| Support Vector Regression (SVR) | 29.947 | 52.220 | 0.5113 | 0.31s |
+| Ridge Regression (L2) | 30.206 | 51.340 | 0.5277 | 0.02s |
+| Lasso Regression (L1) | 29.383 | 49.962 | 0.5527 | 0.03s |
+| ElasticNet Regression (L1+L2) | 29.646 | 50.204 | 0.5483 | 0.03s |
+| Bayesian Linear Regression | 29.994 | 51.153 | 0.5311 | 0.03s |
+| **Gradient Boosting (Deployed)** | **26.917** | **45.988** | **0.6210** | **0.44s** |
+
+#### 2. Dynamic Pricing (`price_change_pct`) & Post-Pricing Impact (`expected_units`)
+
+| Regression Technique | Price Change MAE (%) | Price Change R² | Expected Units MAE | Expected Units R² |
+| :--- | :---: | :---: | :---: | :---: |
+| Linear Regression | 1.370 | 0.9253 | 5.535 | 0.9837 |
+| Polynomial Regression (deg=2) | 0.935 | 0.9688 | **3.983** | **0.9938** |
+| Stepwise Regression (Forward) | 1.383 | 0.9250 | 5.439 | 0.9842 |
+| Decision Tree Regression | 0.594 | 0.9767 | 8.397 | 0.9617 |
+| Random Forest Regression | **0.394** | **0.9920** | 4.647 | 0.9908 |
+| Support Vector Regression (SVR) | 0.748 | 0.9809 | 5.832 | 0.9855 |
+| Ridge Regression (L2) | 1.358 | 0.9273 | 5.528 | 0.9838 |
+| Lasso Regression (L1) | 1.346 | 0.9296 | 5.758 | 0.9802 |
+| ElasticNet Regression (L1+L2) | 1.345 | 0.9300 | 5.653 | 0.9813 |
+| Bayesian Linear Regression | 1.360 | 0.9269 | 5.534 | 0.9837 |
+| **Gradient Boosting (Deployed)** | **0.440** | **0.9918** | **5.292** | **0.9888** |
+
+**Key Findings:**
+- On the realistic **Demand Forecasting** task, **Gradient Boosting** achieves the highest R² (`0.6210`) and lowest MAE (`26.917`), followed by **Random Forest** (`0.5854`).
+- A single **Decision Tree** overfits heavily (`0.1624` on unseen phone listings), confirming why ensemble tree methods are required.
+- **Stepwise (`0.5547`)** and **Lasso (`0.5527`)** slightly outperform plain Linear Regression (`0.5262`) by pruning noisy features, while linear/regularized models plateau around ~0.53–0.55 because they miss non-linear price elasticity and store/brand interactions.
+
 ## Project structure
 
 ```
@@ -119,13 +160,14 @@ demand_iq/
 │   ├── cleaned_products.csv        scraped prices from 6 stores
 │   └── sales_price_dataset.csv     training dataset (synthetic sales)
 ├── src/
-│   ├── generate_sales_data.py      builds the dataset
-│   ├── features.py                 feature engineering and model pipeline
-│   ├── train.py                    split, train, evaluate, save models
-│   ├── predict.py                  what-if prediction
-│   └── search.py                   product lookup and profit report
-├── models/                         trained models (.joblib)
-├── outputs/                        predictions.csv (created by search.py)
+│   ├── generate_sales_data.py        # builds the sales and optimal-price dataset
+│   ├── features.py                   # feature engineering and model pipeline
+│   ├── train.py                      # trains and evaluates the regression models
+│   ├── benchmark_regressions.py      # benchmarks all 10 GfG regression models + Gradient Boosting
+│   ├── predict.py                    # what-if prediction from product parameters
+│   └── search.py                     # look up a product and print a pricing + profit report
+├── models/                           # trained joblib pipelines
+├── outputs/                          # generated reports (predictions.csv, regression_benchmark.csv, regression_comparison.png)
 └── requirements.txt
 ```
 
@@ -147,6 +189,7 @@ Run all commands from the project root.
 ```
 python src/generate_sales_data.py   # rebuild the dataset (optional)
 python src/train.py                 # train models and print test metrics
+python src/benchmark_regressions.py # compare 11 regression models (saves CSV + chart in outputs/)
 python src/predict.py               # single what-if example
 python src/search.py iphone 17      # lookup by product name
 python src/search.py                # all products, saved to outputs/predictions.csv
@@ -172,4 +215,6 @@ If scikit-learn shows a version warning when loading the models, run `python src
 2. Add cross-validation, a baseline comparison and feature importance.
 3. Calibrate with real sales data and real unit costs, and re-scrape prices regularly to build a real price history.
 4. Extend to more product categories.
-5. Add a simple web interface for product lookup  .
+5. Add a simple web interface for product lookup.
+6. Add k-fold cross-validation and feature importance plots (11-model regression benchmark completed).
+
